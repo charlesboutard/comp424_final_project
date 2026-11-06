@@ -2,7 +2,7 @@
 from agents.agent import Agent
 from store import register_agent
 from helpers import (Move, get_valid_moves, execute_move, check_winner,
-                     check_endgame, random_move, copy_state, top_view)
+                     check_endgame, random_move, copy_state, top_view, LINES)
 from constants import *
 import numpy as np
 import time
@@ -14,6 +14,16 @@ class StudentAgent(Agent):
         within INIT_TIME_LIMIT seconds."""
         super().__init__()
         self.name = "StudentAgent"
+        
+    def evaluate(self, board, reserves, player, opponent):
+        """evaluation function for some board"""
+        score = 0
+        return score
+    
+    def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline):
+        """minimax search with alpha beta prunning"""
+        #calls evaluate
+        pass
 
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
