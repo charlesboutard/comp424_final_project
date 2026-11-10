@@ -56,7 +56,13 @@ class StudentAgent(Agent):
     def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline):
         """minimax search with alpha beta prunning"""
         
-        self.GameOver()
+        game_over_check_val = check_winner(board, opponent) #since search is ran recursively alternating max and min, last mover would be the opponent
+        if game_over_check_val == self.me: #if winner is self.me, we start at max, so return max val
+            return self.WEIGHTS.big
+        elif game_over_check_val != 0: #returns min val
+            return -self.WEIGHTS.big
+        else: #game not over, continue 
+            pass
         if depth == 0:
             return self.evaluate(board, reserves, self.me, 3 - self.me) # 3 - self.me represents the other player since players are numbered 1 and 2
         legalMoves = get_valid_moves(board, reserves, player)
@@ -78,9 +84,6 @@ class StudentAgent(Agent):
             else: #if min node, take min node
                 best = min(best, val)
         return best
-
-    def GameOver(self): #placeholder for now
-        pass
 
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
