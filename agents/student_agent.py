@@ -55,7 +55,31 @@ class StudentAgent(Agent):
     
     def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline):
         """minimax search with alpha beta prunning"""
-        #calls evaluate
+        
+        self.GameOver()
+        if depth == 0:
+            return self.evaluate(board, reserves, self.me, 3 - self.me) # 3 - self.me represents the other player since players are numbered 1 and 2
+        legalMoves = get_valid_moves(board, reserves, player)
+        if not legalMoves: # if no legal moves left, current player loses
+            if player == self.me:
+                return -self.WEIGHTS.big
+            else:
+                return self.WEIGHTS.big
+        if player == self.me: #if max node, initial best value is negative infinity
+            best = float("-inf")
+        else: #if min node, initial best value is positive infinity
+            best = float("inf")
+        for move in legalMoves: 
+            board_copy, reserves_copy = copy_state(board, reserves) #since execute_move changes states, make copies first
+            execute_move(board_copy, reserves_copy, player, move)
+            val = self.search(board_copy, reserves_copy, opponent, player, depth - 1, alpha, beta, deadline) #recurse with players swapped, since min max alternate
+            if player == self.me: #if max node, take max value
+                best = max(best, val)
+            else: #if min node, take min node
+                best = min(best, val)
+        return best
+
+    def GameOver(self): #placeholder for now
         pass
 
     def step(self, board, reserves, player, opponent):
