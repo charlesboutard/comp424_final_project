@@ -18,18 +18,14 @@ class StudentAgent(Agent):
         # Evaluation constants
         self.WEIGHTS = SimpleNamespace(
             big = 100_000,
-            line = (0, 1, 10, 100),
-            size = 5,
-            three_threat = 50
+            line = (0, 2, 15, 100),
+            size = 3,
+            three_threat = 400,
+            material = 2
         )
 
     def evaluate(self, board, reserves, player, opponent):
         """evaluation function for some board"""
-        # TERMINAL STATES
-        w = check_winner(board, opponent, WIN_LENGTH) # this should be moved in search
-        if w == opponent: return -self.WEIGHTS.big
-        if w == player: return self.WEIGHTS.big
-
         ow, sz = top_view(board) # numpy
         owners = ow.ravel().tolist() # python list
         sizes = sz.ravel().tolist() 
@@ -55,30 +51,37 @@ class StudentAgent(Agent):
                     o += 1
                     o_size += sizes[i] + 1
             else: # if p and o or not p and not o score is not affected since no threat/gain
-                if p == WIN_LENGTH - 1:
+                if p == WIN_LENGTH - 1: # case 3 pieces on one line player
                     if o == 0:
                         three_threat_p += 1
                         score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size
-                    if o > 0 and o_size < max_reserve_p + 1:
+                    if o > 0 and o_size < max_reserve_p + 1: # gobbleable
                         three_threat_p += 1
                         score += (self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size - self.WEIGHTS.line[o] - o_size*self.WEIGHTS.size)
-                elif o == WIN_LENGTH - 1:
+                elif o == WIN_LENGTH - 1: # case 3 pieces on one line opponent
                     if p == 0:
                         three_threat_o += 1
                         score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size
-                    if p > 0 and p_size < max_reserve_o + 1:
+                    if p > 0 and p_size < max_reserve_o + 1: # gobbleable
                         three_threat_o += 1
                         score -= (self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size - self.WEIGHTS.line[p] - p_size*self.WEIGHTS.size)
+                # non three-threat single player dominated lines
                 elif p and not o: score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size # more pieces in a row better, bigger pieces in line better
                 elif o and not p: score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size
         
         # Fork detection (2 three threats get bonus)
         if three_threat_p >= 2: score += self.WEIGHTS.three_threat
         if three_threat_o >= 2: score -= self.WEIGHTS.three_threat
+        
+        # PIECE SCORING
+        values = (1, 2, 4) # s, m, l, large scored more strongly
+        p_reserves = sum([values[s] * reserves[player, s] for s in range(0, 3)]) 
+        o_reserves = sum([values[s] * reserves[opponent, s] for s in range(0, 3)]) 
+        score += (p_reserves - o_reserves) * self.WEIGHTS.material # scores net difference in reserve pieces
 
         return score
     
-    #TODO: piece scoring, pieces left, gobbling potential
+    #TODO: covered pieces, central cell bonus (mask), specific strategies, bitboard/structural speedup
     
     def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline, ply = 0):
         """minimax search with alpha beta prunning"""
