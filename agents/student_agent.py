@@ -83,8 +83,14 @@ class StudentAgent(Agent):
             val = self.search(board_copy, reserves_copy, opponent, player, depth - 1, alpha, beta, deadline, ply + 1) #recurse with players swapped, since min max alternate
             if player == self.me: #if max node, take max value
                 best = max(best, val)
+                alpha = max(alpha, best) #update alpha accordingly
+                if alpha >= beta: #pruning test
+                    break
             else: #if min node, take min node
                 best = min(best, val)
+                beta = min(beta, best) #update beta accordingly
+                if alpha >= beta:
+                    break
         return best
 
     def step(self, board, reserves, player, opponent):
