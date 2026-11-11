@@ -14,11 +14,13 @@ class StudentAgent(Agent):
         within INIT_TIME_LIMIT seconds."""
         super().__init__()
         self.name = "StudentAgent"
+        self.FLAT = [[r*BOARD_SIZE + c for (r, c) in line] for line in LINES[WIN_LENGTH]] # flatten LINES for faster access
         # Evaluation constants
         self.WEIGHTS = SimpleNamespace(
             big = 100_000,
             line = (0, 1, 10, 100),
-            size = 5
+            size = 5,
+            three_threat = 50
         )
 
     def evaluate(self, board, reserves, player, opponent):
@@ -28,26 +30,51 @@ class StudentAgent(Agent):
         if w == opponent: return -self.WEIGHTS.big
         if w == player: return self.WEIGHTS.big
 
-        owners, sizes = top_view(board)
+        ow, sz = top_view(board) # numpy
+        owners = ow.ravel().tolist() # python list
+        sizes = sz.ravel().tolist() 
+        max_reserve_p = max((s for s in (LARGE, MEDIUM, SMALL) if reserves[player, s] > 0), default=-1)
+        max_reserve_o = max((s for s in (LARGE, MEDIUM, SMALL) if reserves[opponent, s] > 0), default=-1)
         score = 0
 
         # LINE COMPLETION + PIECE SIZE THREAT 
-        for line in LINES[WIN_LENGTH]:
+        three_threat_p = 0
+        three_threat_o = 0
+        
+        for line in self.FLAT:
             p = o = 0 # how many pieces does each owner have on line
             p_size = o_size = 0 # cummulative size of each piece per owner on line
-            for (r, c) in line:
-                owner = owners[r, c]
+            for i in line:
+                owner = owners[i]
                 if owner == OBSTACLE: # if obstacle no need to update score since no threat
                     break
                 elif owner == player:
                     p += 1
-                    p_size += sizes[r, c] + 1
+                    p_size += sizes[i] + 1
                 elif owner == opponent:
                     o += 1
-                    o_size += sizes[r, c] + 1
+                    o_size += sizes[i] + 1
             else: # if p and o or not p and not o score is not affected since no threat/gain
-                if p and not o: score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size # more pieces in a row better, bigger pieces in line better
+                if p == WIN_LENGTH - 1:
+                    if o == 0:
+                        three_threat_p += 1
+                        score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size
+                    if o > 0 and o_size < max_reserve_p + 1:
+                        three_threat_p += 1
+                        score += (self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size - self.WEIGHTS.line[o] - o_size*self.WEIGHTS.size)
+                elif o == WIN_LENGTH - 1:
+                    if p == 0:
+                        three_threat_o += 1
+                        score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size
+                    if p > 0 and p_size < max_reserve_o + 1:
+                        three_threat_o += 1
+                        score -= (self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size - self.WEIGHTS.line[p] - p_size*self.WEIGHTS.size)
+                elif p and not o: score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size # more pieces in a row better, bigger pieces in line better
                 elif o and not p: score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size
+        
+        # Fork detection (2 three threats get bonus)
+        if three_threat_p >= 2: score += self.WEIGHTS.three_threat
+        if three_threat_o >= 2: score -= self.WEIGHTS.three_threat
 
         return score
     
