@@ -63,7 +63,7 @@ class StudentAgent(Agent):
             return -self.WEIGHTS.big
         else: #game not over, continue 
             pass
-        if ply == MAX_PLIES: #if # of plies has reached the cap, game ends as draw
+        if ply >= MAX_PLIES: #if # of plies has reached the cap, game ends as draw
             return 0
         if depth == 0:
             return self.evaluate(board, reserves, self.me, 3 - self.me) # 3 - self.me represents the other player since players are numbered 1 and 2
