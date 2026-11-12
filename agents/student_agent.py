@@ -122,6 +122,23 @@ class StudentAgent(Agent):
                 if alpha >= beta:
                     break
         return best
+    
+    def search_root(self, board, reserves, player, opponent, depth, deadline, ply = 0): #returns a move, unlike original search which only returns how good a position is via a value
+        self.me = player
+        legalMoves = get_valid_moves(board, reserves, player)
+        best_move = None #remembers the best move
+        best_value = float("-inf") 
+        alpha = float("-inf")
+        for move in legalMoves:
+            board_copy , reserves_copy = copy_state(board, reserves)
+            execute_move(board_copy, reserves_copy, player, move)
+            val = self.search(board_copy, reserves_copy, opponent, player, depth - 1, alpha, float("inf"), deadline, ply + 1)
+            if val > best_value: #there is no pruning since this is at the very top root, pruning only happens inside children
+                best_move = move
+                best_value = val
+                alpha = val
+            
+        return (best_move, best_value)
 
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
