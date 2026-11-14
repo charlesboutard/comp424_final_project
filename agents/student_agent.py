@@ -11,6 +11,8 @@ class SearchTimeout(Exception):
     pass
 @register_agent("student_agent")          # do not change this string
 class StudentAgent(Agent):
+    order_moves = True
+
     def __init__(self):
         """Set up your agent. This runs once per game, before the first move, and must finish
         within INIT_TIME_LIMIT seconds."""
@@ -108,6 +110,7 @@ class StudentAgent(Agent):
                 return -self.WEIGHTS.big
             else:
                 return self.WEIGHTS.big
+        legalMoves = self.ordered_moves(board, reserves, player, legalMoves, depth)
         if player == self.me: #if max node, initial best value is negative infinity
             best = float("-inf")
         else: #if min node, initial best value is positive infinity
@@ -131,6 +134,7 @@ class StudentAgent(Agent):
     def search_root(self, board, reserves, player, opponent, depth, deadline, ply = 0): #returns a move, unlike original search which only returns how good a position is via a value
         self.me = player
         legalMoves = get_valid_moves(board, reserves, player)
+        legalMoves = self.ordered_moves(board, reserves, player, legalMoves, depth)
         best_move = None #remembers the best move
         best_value = float("-inf") 
         alpha = float("-inf")
@@ -144,6 +148,35 @@ class StudentAgent(Agent):
                 alpha = val
             
         return (best_move, best_value)
+    
+    def ordered_moves(self, board, reserves, player, moves, depth): #returns moves in the order search should try them (best if 'player' is first)
+        if not self.order_moves:
+            return moves
+
+        if depth >= 2:
+            #plays each move on a copy, scores the result, sorts depending on type of node, no point in doing this at depth of 1 as every child is a leaf that gets graded anyway
+            scored = []
+            for move in moves:
+                board_copy, reserves_copy = copy_state(board, reserves)
+                execute_move(board_copy, reserves_copy, player, move)
+                winner = check_winner(board_copy, player) #checks if this move ended the game
+                if winner != 0:
+                    if winner == self.me:
+                        score = self.WEIGHTS.big
+                    else:
+                        score = -self.WEIGHTS.big
+                else:
+                    score = self.evaluate(board_copy, reserves_copy, self.me, 3 - self.me)
+                scored.append((score, move))
+            if player == self.me: #max node, so want highest score first, thus reverse is set to True
+                scored = sorted(scored, key = lambda s: s[0], reverse = True)
+            else:
+                scored = sorted(scored, key = lambda s: s[0])
+            return [m for moves, m in scored]
+
+        def key(move): #cheap test for depth == 1
+            return move.size #based on bigger piece first
+        return sorted(moves, key = key, reverse=True)
 
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
