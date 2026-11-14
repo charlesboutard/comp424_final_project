@@ -7,6 +7,8 @@ import numpy as np
 import time
 from types import SimpleNamespace
 
+class SearchTimeout(Exception):
+    pass
 @register_agent("student_agent")          # do not change this string
 class StudentAgent(Agent):
     def __init__(self):
@@ -85,6 +87,9 @@ class StudentAgent(Agent):
     
     def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline, ply = 0):
         """minimax search with alpha beta prunning"""
+
+        if deadline is not None and time.perf_counter() > deadline: #needed so if takes longer than deadline limit, doesn't return a made up number, exception raised instead
+            raise SearchTimeout
 
         game_over_check_val = check_winner(board, opponent) #since search is ran recursively alternating max and min, last mover would be the opponent
         if game_over_check_val == self.me: #if winner is self.me, we start at max, so return max val
