@@ -12,6 +12,7 @@ class SearchTimeout(Exception):
 @register_agent("student_agent")          # do not change this string
 class StudentAgent(Agent):
     order_moves = True
+    order_depth = 3
 
     def __init__(self):
         """Set up your agent. This runs once per game, before the first move, and must finish
@@ -131,10 +132,13 @@ class StudentAgent(Agent):
                     break
         return best
     
-    def search_root(self, board, reserves, player, opponent, depth, deadline, ply = 0): #returns a move, unlike original search which only returns how good a position is via a value
+    def search_root(self, board, reserves, player, opponent, depth, deadline, ply = 0, first_move = None): #returns a move, unlike original search which only returns how good a position is via a value
         self.me = player
         legalMoves = get_valid_moves(board, reserves, player)
         legalMoves = self.ordered_moves(board, reserves, player, legalMoves, depth)
+        if first_move is not None and first_move in legalMoves:
+            legalMoves.remove(first_move)
+            legalMoves.insert(0, first_move)
         best_move = None #remembers the best move
         best_value = float("-inf") 
         alpha = float("-inf")
@@ -153,7 +157,7 @@ class StudentAgent(Agent):
         if not self.order_moves:
             return moves
 
-        if depth >= 2:
+        if depth >= self.order_depth:
             #plays each move on a copy, scores the result, sorts depending on type of node, no point in doing this at depth of 1 as every child is a leaf that gets graded anyway
             scored = []
             for move in moves:
