@@ -29,21 +29,33 @@ class StudentAgent(Agent):
             material = 2,
             gobble_discount = 10
         )
+        
+    def top_quick(self, board):
+        """Faster top access for evaluation function (no numpy)"""
+        owners = [0] * BOARD_SIZE * BOARD_SIZE
+        sizes = [-1] * BOARD_SIZE * BOARD_SIZE
+        for i, (s, m, l) in enumerate(board.reshape(BOARD_SIZE * BOARD_SIZE ,3).tolist()): # flatten board to 16
+            if l:
+                owners[i] = l
+                if l != OBSTACLE: sizes[i] = LARGE
+            elif m:
+                owners[i] = m
+                sizes[i] = MEDIUM
+            elif s:
+                owners[i] = s
+                sizes[i] = SMALL
+        return owners, sizes
 
     def evaluate(self, board, reserves, turn):
         """evaluation function for some board"""
         player, opponent = self.me, 3 - self.me
         pv = self.PIECE_VAL
-        ow, sz = top_view(board) # numpy
-        owners = ow.ravel().tolist() # python list
-        sizes = sz.ravel().tolist() 
+        owners, sizes = self.top_quick(board)
         res = reserves.tolist()
         resp, reso = res[player], res[opponent]
         
         max_reserve_p = LARGE if resp[LARGE] else MEDIUM if resp[MEDIUM] else SMALL if resp[SMALL] else -1
         max_reserve_o = LARGE if reso[LARGE] else MEDIUM if reso[MEDIUM] else SMALL if reso[SMALL] else -1
-        n_tops_p = owners.count(player)
-        n_tops_o = owners.count(opponent)
         
         top_sz_p = [0, 0, 0] # top piece sizes on board count per player
         top_sz_o = [0, 0, 0]
@@ -127,8 +139,8 @@ class StudentAgent(Agent):
                 elif o == WIN_LENGTH - 2 and p == 1 and p_last < best_o: score -= (self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size) // 2
                 
         # Three threat and fork detection
-        can_fill_p = max_reserve_p >= 0 or (ALLOW_MOVES and n_tops_p > WIN_LENGTH - 1)# piece in reserve or top piece in other line
-        can_fill_o = max_reserve_o >= 0 or (ALLOW_MOVES and n_tops_o > WIN_LENGTH - 1)
+        can_fill_p = max_reserve_p >= 0 or (ALLOW_MOVES and sum(top_sz_p) > WIN_LENGTH - 1)# piece in reserve or top piece in other line
+        can_fill_o = max_reserve_o >= 0 or (ALLOW_MOVES and sum(top_sz_o) > WIN_LENGTH - 1)
         if turn == player:
             if three_threat_p and can_fill_p: return self.WEIGHTS.big // 2 # can win next move by line completion
             if three_threat_o >= 2: return -self.WEIGHTS.big // 2 # opponent wins by fork
