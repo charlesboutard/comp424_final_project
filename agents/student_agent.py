@@ -25,17 +25,20 @@ class StudentAgent(Agent):
             big = 100_000,
             line = (0, 2, 15, 100),
             size = 3,
-            three_threat = 400,
             material = 2
         )
 
-    def evaluate(self, board, reserves, player, opponent):
+    def evaluate(self, board, reserves, turn):
         """evaluation function for some board"""
+        player, opponent = self.me, 3 - self.me
         ow, sz = top_view(board) # numpy
         owners = ow.ravel().tolist() # python list
         sizes = sz.ravel().tolist() 
         max_reserve_p = max((s for s in (LARGE, MEDIUM, SMALL) if reserves[player, s] > 0), default=-1)
         max_reserve_o = max((s for s in (LARGE, MEDIUM, SMALL) if reserves[opponent, s] > 0), default=-1)
+        n_tops_p = owners.count(player)
+        n_tops_o = owners.count(opponent)
+        
         score = 0
 
         # LINE COMPLETION + PIECE SIZE THREAT 
@@ -73,10 +76,16 @@ class StudentAgent(Agent):
                 # non three-threat single player dominated lines
                 elif p and not o: score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size # more pieces in a row better, bigger pieces in line better
                 elif o and not p: score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size
-        
-        # Fork detection (2 three threats get bonus)
-        if three_threat_p >= 2: score += self.WEIGHTS.three_threat
-        if three_threat_o >= 2: score -= self.WEIGHTS.three_threat
+                
+        # Three threat and fork detection
+        can_fill_p = max_reserve_p >= 0 or (ALLOW_MOVES and n_tops_p > WIN_LENGTH - 1)# piece in reserve or top piece in other line
+        can_fill_o = max_reserve_o >= 0 or (ALLOW_MOVES and n_tops_o > WIN_LENGTH - 1)
+        if turn == player:
+            if three_threat_p and can_fill_p: return self.WEIGHTS.big // 2 # can win next move by line completion
+            if three_threat_o >= 2: return -self.WEIGHTS.big // 2 # opponent wins by fork
+        elif turn == opponent:
+            if three_threat_o and can_fill_o: return -self.WEIGHTS.big // 2
+            if three_threat_p >= 2: return self.WEIGHTS.big // 2
         
         # PIECE SCORING
         values = (1, 2, 4) # s, m, l, large scored more strongly
@@ -86,6 +95,8 @@ class StudentAgent(Agent):
 
         return score
     
+    # current weaknesses: three threat + fork detection doesnt take into account if we can goblle opponent piece and if moving top piece
+    # makes opponent win.
     #TODO: covered pieces, central cell bonus (mask), specific strategies, bitboard/structural speedup
     
     def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline, ply = 0):
@@ -104,7 +115,7 @@ class StudentAgent(Agent):
         if ply >= MAX_PLIES: #if # of plies has reached the cap, game ends as draw
             return 0
         if depth == 0:
-            return self.evaluate(board, reserves, self.me, 3 - self.me) # 3 - self.me represents the other player since players are numbered 1 and 2
+            return self.evaluate(board, reserves, player) # player = side to move at this leaf
         legalMoves = get_valid_moves(board, reserves, player)
         if not legalMoves: # if no legal moves left, current player loses
             if player == self.me:
@@ -170,7 +181,7 @@ class StudentAgent(Agent):
                     else:
                         score = -self.WEIGHTS.big
                 else:
-                    score = self.evaluate(board_copy, reserves_copy, self.me, 3 - self.me)
+                    score = self.evaluate(board_copy, reserves_copy, 3 - player) # after player moved, it's the other side's turn
                 scored.append((score, move))
             if player == self.me: #max node, so want highest score first, thus reverse is set to True
                 scored = sorted(scored, key = lambda s: s[0], reverse = True)
