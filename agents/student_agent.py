@@ -21,23 +21,43 @@ class StudentAgent(Agent):
         self.name = "StudentAgent"
         self.FLAT = [[r*BOARD_SIZE + c for (r, c) in line] for line in LINES[WIN_LENGTH]] # flatten LINES for faster access
         # Evaluation constants
+        self.PIECE_VAL = (1, 2, 4)
         self.WEIGHTS = SimpleNamespace(
             big = 100_000,
             line = (0, 2, 15, 100),
             size = 3,
-            material = 2
+            material = 2,
+            gobble_discount = 10
         )
 
     def evaluate(self, board, reserves, turn):
         """evaluation function for some board"""
         player, opponent = self.me, 3 - self.me
+        pv = self.PIECE_VAL
         ow, sz = top_view(board) # numpy
         owners = ow.ravel().tolist() # python list
         sizes = sz.ravel().tolist() 
-        max_reserve_p = max((s for s in (LARGE, MEDIUM, SMALL) if reserves[player, s] > 0), default=-1)
-        max_reserve_o = max((s for s in (LARGE, MEDIUM, SMALL) if reserves[opponent, s] > 0), default=-1)
+        res = reserves.tolist()
+        resp, reso = res[player], res[opponent]
+        
+        max_reserve_p = LARGE if resp[LARGE] else MEDIUM if resp[MEDIUM] else SMALL if resp[SMALL] else -1
+        max_reserve_o = LARGE if reso[LARGE] else MEDIUM if reso[MEDIUM] else SMALL if reso[SMALL] else -1
         n_tops_p = owners.count(player)
         n_tops_o = owners.count(opponent)
+        
+        top_sz_p = [0, 0, 0] # top piece sizes on board count per player
+        top_sz_o = [0, 0, 0]
+        for ow_i, sz_i in zip(owners, sizes):
+            if ow_i == player: top_sz_p[sz_i] += 1
+            elif ow_i == opponent: top_sz_o[sz_i] += 1
+            
+        best_p = max_reserve_p
+        best_o = max_reserve_o
+        if ALLOW_MOVES: # get biggest gobbler per player
+            if top_sz_p[LARGE]: best_p = LARGE
+            elif top_sz_p[MEDIUM]: best_p = max(max_reserve_p, MEDIUM)
+            if top_sz_o[LARGE]: best_o = LARGE
+            elif top_sz_o[MEDIUM]: best_o = max(max_reserve_o, MEDIUM)
         
         score = 0
 
@@ -54,28 +74,57 @@ class StudentAgent(Agent):
                     break
                 elif owner == player:
                     p += 1
-                    p_size += sizes[i] + 1
+                    p_size += pv[sizes[i]]
+                    p_last = sizes[i]
                 elif owner == opponent:
                     o += 1
-                    o_size += sizes[i] + 1
+                    o_size += pv[sizes[i]]
+                    o_last = sizes[i]
             else: # if p and o or not p and not o score is not affected since no threat/gain
+                
                 if p == WIN_LENGTH - 1: # case 3 pieces on one line player
                     if o == 0:
                         three_threat_p += 1
                         score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size
-                    if o > 0 and o_size < max_reserve_p + 1: # gobbleable
-                        three_threat_p += 1
-                        score += (self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size - self.WEIGHTS.line[o] - o_size*self.WEIGHTS.size)
+                    if o > 0:
+                        g = o_last # size of opp player in 3 threat line (1 piece)
+                        best = max_reserve_p
+                        if ALLOW_MOVES and best < LARGE: # check if we have piece on board out of line that can gobble opp piece
+                            large_in_line = medium_in_line = 0
+                            for i in line:
+                                if owners[i] == player:
+                                    if sizes[i] == LARGE: large_in_line += 1
+                                    if sizes[i] == MEDIUM: medium_in_line += 1
+                            if top_sz_p[LARGE] > large_in_line: best = LARGE # usable large outside of line
+                            elif top_sz_p[MEDIUM] > medium_in_line: best = max(best, MEDIUM) 
+                        if g < best: # gobbleable from reserves or board
+                            three_threat_p += 1
+                            score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size - self.WEIGHTS.gobble_discount 
+                            
                 elif o == WIN_LENGTH - 1: # case 3 pieces on one line opponent
                     if p == 0:
                         three_threat_o += 1
                         score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size
-                    if p > 0 and p_size < max_reserve_o + 1: # gobbleable
-                        three_threat_o += 1
-                        score -= (self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size - self.WEIGHTS.line[p] - p_size*self.WEIGHTS.size)
-                # non three-threat single player dominated lines
+                    if p > 0:
+                        g = p_last
+                        best = max_reserve_o
+                        if ALLOW_MOVES and best < LARGE:
+                            large_in_line = medium_in_line = 0
+                            for i in line:
+                                if owners[i] == opponent:
+                                    if sizes[i] == LARGE: large_in_line += 1
+                                    if sizes[i] == MEDIUM: medium_in_line += 1
+                            if top_sz_o[LARGE] > large_in_line: best = LARGE # usable large outside of line
+                            elif top_sz_o[MEDIUM] > medium_in_line: best = max(best, MEDIUM) 
+                        if g < best:
+                            three_threat_o += 1
+                            score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size - self.WEIGHTS.gobble_discount
+                            
+                # non three-threat cases
                 elif p and not o: score += self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size # more pieces in a row better, bigger pieces in line better
                 elif o and not p: score -= self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size
+                elif p == WIN_LENGTH - 2 and o == 1 and o_last < best_p: score += (self.WEIGHTS.line[p] + p_size*self.WEIGHTS.size) // 2 # 2 of player + 1 of opponent gobbleable, //2 since gobble required
+                elif o == WIN_LENGTH - 2 and p == 1 and p_last < best_o: score -= (self.WEIGHTS.line[o] + o_size*self.WEIGHTS.size) // 2
                 
         # Three threat and fork detection
         can_fill_p = max_reserve_p >= 0 or (ALLOW_MOVES and n_tops_p > WIN_LENGTH - 1)# piece in reserve or top piece in other line
@@ -88,15 +137,11 @@ class StudentAgent(Agent):
             if three_threat_p >= 2: return self.WEIGHTS.big // 2
         
         # PIECE SCORING
-        values = (1, 2, 4) # s, m, l, large scored more strongly
-        p_reserves = sum([values[s] * reserves[player, s] for s in range(0, 3)]) 
-        o_reserves = sum([values[s] * reserves[opponent, s] for s in range(0, 3)]) 
-        score += (p_reserves - o_reserves) * self.WEIGHTS.material # scores net difference in reserve pieces
+        score += ((resp[0] + 2*resp[1] + 4*resp[2]) - (reso[0] + 2*reso[1] + 4*reso[2])) * self.WEIGHTS.material # scores net difference in players reserve pieces weighted (1, 2, 4)
 
         return score
     
-    # current weaknesses: three threat + fork detection doesnt take into account if we can goblle opponent piece and if moving top piece
-    # makes opponent win.
+    # current weaknesses: moving top piece makes opponent win.
     #TODO: covered pieces, central cell bonus (mask), specific strategies, bitboard/structural speedup
     
     def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline, ply = 0):
