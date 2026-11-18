@@ -13,6 +13,7 @@ class SearchTimeout(Exception):
 class StudentAgent(Agent):
     order_moves = True
     order_depth = 3
+    fast_win = True
 
     def __init__(self):
         """Set up your agent. This runs once per game, before the first move, and must finish
@@ -192,7 +193,7 @@ class StudentAgent(Agent):
         if deadline is not None and time.perf_counter() > deadline: #needed so if takes longer than deadline limit, doesn't return a made up number, exception raised instead
             raise SearchTimeout
 
-        game_over_check_val = check_winner(board, opponent) #since search is ran recursively alternating max and min, last mover would be the opponent
+        game_over_check_val = self.winner(board, opponent) #since search is ran recursively alternating max and min, last mover would be the opponent
         if game_over_check_val == self.me: #if winner is self.me, we start at max, so return max val
             return self.WEIGHTS.big
         elif game_over_check_val != 0: #returns min val
@@ -251,6 +252,28 @@ class StudentAgent(Agent):
             
         return (best_move, best_value)
     
+    def fast_winner(self, board, last_mover): #using plain lists, faster way to check winner other than helper method
+        owners = self.top_quick(board)[0]
+        opp = 3 - last_mover
+        mover_won = False
+        for line in self.FLAT:
+            first = owners[line[0]]
+            if first == PLAYER_1 or first == PLAYER_2: #skip empty or obstacle starts
+                for i in line:
+                    if owners[i] != first:
+                        break
+
+                else:
+                    if first == opp:
+                        return opp #this targets the uncovering rule, where opponent wins first
+                    mover_won = True
+        return last_mover if mover_won else 0
+                         
+    def winner(self, board, last_mover):
+        if self.fast_win:
+            return self.fast_winner(board, last_mover)
+        return check_winner(board, last_mover)
+    
     def ordered_moves(self, board, reserves, player, moves, depth): #returns moves in the order search should try them (best if 'player' is first)
         if not self.order_moves:
             return moves
@@ -261,7 +284,7 @@ class StudentAgent(Agent):
             for move in moves:
                 board_copy, reserves_copy = copy_state(board, reserves)
                 execute_move(board_copy, reserves_copy, player, move)
-                winner = check_winner(board_copy, player) #checks if this move ended the game
+                winner = self.winner(board_copy, player) #checks if this move ended the game
                 if winner != 0:
                     if winner == self.me:
                         score = self.WEIGHTS.big
