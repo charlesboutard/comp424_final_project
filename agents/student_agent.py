@@ -7,7 +7,7 @@ import numpy as np
 import time
 from types import SimpleNamespace
 
-class SearchTimeout(Exception):
+class SearchTimeout(Exception): #lets us know when time is up
     pass
 @register_agent("student_agent")          # do not change this string
 class StudentAgent(Agent):
