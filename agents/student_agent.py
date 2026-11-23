@@ -304,15 +304,56 @@ class StudentAgent(Agent):
         return sorted(moves, key = key, reverse=True)
 
     def step(self, board, reserves, player, opponent):
-        """Return the Move you want to play.
-
-        Takes: board, reserves - your own copies of the current position.
-               player, opponent - your player number (1 or 2) and the other one.
-        Agent.step in agents/agent.py explains each argument and the time limit.
-        """
         start = time.perf_counter()
-        # ALLOW_MOVES and WIN_LENGTH (from constants) are the rule flags of this game.
-        # helpers.get_valid_moves / check_winner already respect them; your own
-        # move generator and evaluation function must too.
-        # TODO: replace with your search. Keep (time.perf_counter() - start) < STEP_TIME_LIMIT - margin.
-        return random_move(board, reserves, player)
+        deadline = start + STEP_TIME_LIMIT - 0.35
+
+        self.me = player
+
+        if hasattr(self, "turn_number"):
+            turn_number = self.turn_number
+        else:
+            turn_number = 0
+
+        current_ply = 2 * turn_number + (player - 1)
+        self.turn_number = turn_number + 1
+
+        legal_moves = get_valid_moves(board, reserves, player)
+        best_move = legal_moves[0]
+
+        for move in legal_moves:
+            if time.perf_counter() >= deadline:
+                return best_move
+
+            board_copy, reserves_copy = copy_state(board, reserves)
+            execute_move(board_copy, reserves_copy, player, move)
+
+            if check_winner(board_copy, player) == player:
+                return move
+
+        depth = 1
+
+        while time.perf_counter() < deadline:
+            try:
+                candidate, score = self.search_root(
+                    board,
+                    reserves,
+                    player,
+                    opponent,
+                    depth,
+                    deadline,
+                    ply=current_ply,
+                    first_move=best_move
+                )
+
+                if candidate is not None:
+                    best_move = candidate
+
+                if score >= self.WEIGHTS.big:
+                    break
+
+                depth += 1
+
+            except SearchTimeout:
+                break
+
+        return best_move
