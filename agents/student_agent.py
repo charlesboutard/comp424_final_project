@@ -210,7 +210,9 @@ class StudentAgent(Agent):
                 return -self.WEIGHTS.big
             else:
                 return self.WEIGHTS.big
-        legalMoves = self.ordered_moves(board, reserves, player, legalMoves, depth)
+        legalMoves = self.ordered_moves(
+            board, reserves, player, legalMoves, depth, deadline
+        )
         if player == self.me: #if max node, initial best value is negative infinity
             best = float("-inf")
         else: #if min node, initial best value is positive infinity
@@ -234,7 +236,9 @@ class StudentAgent(Agent):
     def search_root(self, board, reserves, player, opponent, depth, deadline, ply = 0, first_move = None): #returns a move, unlike original search which only returns how good a position is via a value
         self.me = player
         legalMoves = get_valid_moves(board, reserves, player)
-        legalMoves = self.ordered_moves(board, reserves, player, legalMoves, depth)
+        legalMoves = self.ordered_moves(
+            board, reserves, player, legalMoves, depth, deadline
+        )
         if first_move is not None and first_move in legalMoves:
             legalMoves.remove(first_move)
             legalMoves.insert(0, first_move)
@@ -273,35 +277,54 @@ class StudentAgent(Agent):
         if self.fast_win:
             return self.fast_winner(board, last_mover)
         return check_winner(board, last_mover)
-    
-    def ordered_moves(self, board, reserves, player, moves, depth): #returns moves in the order search should try them (best if 'player' is first)
+
+    def ordered_moves(self, board, reserves, player, moves, depth, deadline=None):
+        """Order moves to improve alpha-beta pruning, respecting the deadline."""
+
+        if deadline is not None and time.perf_counter() >= deadline:
+            raise SearchTimeout
+
         if not self.order_moves:
             return moves
 
         if depth >= self.order_depth:
-            #plays each move on a copy, scores the result, sorts depending on type of node, no point in doing this at depth of 1 as every child is a leaf that gets graded anyway
             scored = []
+
             for move in moves:
+                # Stop if we've reached the search deadline
+                if deadline is not None and time.perf_counter() >= deadline:
+                    raise SearchTimeout
+
                 board_copy, reserves_copy = copy_state(board, reserves)
                 execute_move(board_copy, reserves_copy, player, move)
-                winner = self.winner(board_copy, player) #checks if this move ended the game
+
+                winner = self.winner(board_copy, player)
+
                 if winner != 0:
                     if winner == self.me:
                         score = self.WEIGHTS.big
                     else:
                         score = -self.WEIGHTS.big
                 else:
-                    score = self.evaluate(board_copy, reserves_copy, 3 - player) # after player moved, it's the other side's turn
-                scored.append((score, move))
-            if player == self.me: #max node, so want highest score first, thus reverse is set to True
-                scored = sorted(scored, key = lambda s: s[0], reverse = True)
-            else:
-                scored = sorted(scored, key = lambda s: s[0])
-            return [m for moves, m in scored]
+                    score = self.evaluate(
+                        board_copy, reserves_copy, 3 - player
+                    )
 
-        def key(move): #cheap test for depth == 1
-            return move.size #based on bigger piece first
-        return sorted(moves, key = key, reverse=True)
+                scored.append((score, move))
+
+            # Check the deadline before sorting
+            if deadline is not None and time.perf_counter() >= deadline:
+                raise SearchTimeout
+
+            if player == self.me:
+                scored.sort(key=lambda item: item[0], reverse=True)
+            else:
+                scored.sort(key=lambda item: item[0])
+
+            return [move for score, move in scored]
+
+        # For shallow searches, prioritize larger pieces
+        return sorted(moves, key=lambda move: move.size, reverse=True)
 
     def step(self, board, reserves, player, opponent):
         start = time.perf_counter()
@@ -334,13 +357,8 @@ class StudentAgent(Agent):
 
         while time.perf_counter() < deadline:
             try:
-                candidate, score = self.search_root(
-                    board,
-                    reserves,
-                    player,
-                    opponent,
-                    depth,
-                    deadline,
+                candidate, score = self.search_root(board, reserves,
+                    player, opponent, depth, deadline,
                     ply=current_ply,
                     first_move=best_move
                 )
