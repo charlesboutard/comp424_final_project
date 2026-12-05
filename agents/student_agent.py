@@ -184,8 +184,6 @@ class StudentAgent(Agent):
 
         return score
     
-    # Speed: 7.4 nano
-    #TODO: central cell bonus (mask), specific strategies, bitboard/structural speedup
     
     def search(self, board, reserves, player, opponent, depth, alpha, beta, deadline, ply = 0):
         """minimax search with alpha beta prunning"""
